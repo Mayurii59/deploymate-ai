@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas text-slate-100 font-sans;
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.06), transparent 40%),
+      radial-gradient(circle at 80% 10%, rgba(56, 189, 248, 0.03), transparent 36%);
+    min-height: 100vh;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent/70 ring-offset-2 ring-offset-canvas;
+  }
+}
+
+.code-grid {
+  background-image: linear-gradient(rgba(35, 44, 61, 0.45) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(35, 44, 61, 0.45) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Subtle dark scrollbars for code panels */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0e14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #232c3d;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #313d54;
+}
