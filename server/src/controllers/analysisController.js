@@ -4,11 +4,14 @@ import {
   runPlannerAgent,
 } from '../agents/plannerAgent.js';
 import {
+  executeResumeGenerationWorkflow,
   startAnalysisWorkflowInBackground,
   startResumeGenerationInBackground,
 } from '../agents/workflowOrchestrator.js';
 import { env } from '../config/env.js';
 import { Analysis } from '../models/Analysis.js';
+import { TroubleshootingReport } from '../models/TroubleshootingReport.js';
+import { DEMO_MERN_FIXTURE } from '../services/demoFixture.js';
 import { validateGeneratedFiles } from '../services/validatorService.js';
 import { streamGeneratedFilesZip } from '../services/zipService.js';
 import { AppError, asyncHandler } from '../utils/asyncHandler.js';
@@ -46,11 +49,13 @@ export const listAnalyses = asyncHandler(async (req, res) => {
     .lean();
 
   const totalAnalyses = analyses.length;
-  // Phase 3 definition: successful means deployment files were generated and ready/approved.
-  const successfulAnalyses = analyses.filter((item) =>
+  // Exclude demo analyses from Successful Analyses and Files Generated so portfolio metrics stay honest.
+  const nonDemoAnalyses = analyses.filter((item) => !item.isDemo);
+  const demoCount = totalAnalyses - nonDemoAnalyses.length;
+  const successfulAnalyses = nonDemoAnalyses.filter((item) =>
     ['waiting_for_approval', 'approved'].includes(item.status)
   ).length;
-  const filesGenerated = analyses.reduce(
+  const filesGenerated = nonDemoAnalyses.reduce(
     (sum, item) => sum + (Array.isArray(item.generatedFiles) ? item.generatedFiles.length : 0),
     0
   );
@@ -60,6 +65,7 @@ export const listAnalyses = asyncHandler(async (req, res) => {
       totalAnalyses,
       successfulAnalyses,
       filesGenerated,
+      demoCount,
     },
     analyses,
   });
@@ -262,4 +268,63 @@ export const downloadAnalysisZip = asyncHandler(async (req, res) => {
   }
 
   return streamGeneratedFilesZip(res, analysis);
+});
+
+/**
+ * Creates (or reuses) a built-in sample MERN demo analysis routed through the
+ * exact same generation -> validation -> explanation -> approval -> ZIP flow.
+ */
+export const createDemoAnalysis = asyncHandler(async (req, res) => {
+  const existing = await Analysis.findOne({
+    userId: req.user._id,
+    isDemo: true,
+  }).sort({ createdAt: -1 });
+
+  if (existing) {
+    return res.json({ analysis: existing, reused: true });
+  }
+
+  const plan = await runPlannerAgent();
+  const steps = markStepCompleted(
+    plan.data.steps,
+    'repo_analysis',
+    'Loaded built-in sample MERN fixture (no external GitHub repository used).'
+  );
+
+  const demoAnalysis = await Analysis.create({
+    userId: req.user._id,
+    isDemo: true,
+    aiMode: env.aiMode,
+    ...DEMO_MERN_FIXTURE,
+    agentSteps: steps,
+    status: 'analyzed',
+  });
+
+  // Run the shared Phase 3 generation pipeline so the demo uses the exact same flow.
+  await executeResumeGenerationWorkflow(demoAnalysis._id);
+
+  const readyDemo = await Analysis.findById(demoAnalysis._id);
+  return res.status(201).json({ analysis: readyDemo, reused: false });
+});
+
+/**
+ * Deletes a user's own analysis and safely unlinks any troubleshooting reports
+ * that referenced it so History never displays broken references.
+ */
+export const deleteAnalysis = asyncHandler(async (req, res) => {
+  const analysis = await Analysis.findOneAndDelete({
+    _id: req.params.id,
+    userId: req.user._id,
+  });
+
+  if (!analysis) {
+    throw new AppError('Analysis not found.', 404);
+  }
+
+  await TroubleshootingReport.updateMany(
+    { userId: req.user._id, analysisId: analysis._id },
+    { $set: { analysisId: null } }
+  );
+
+  res.json({ deleted: true, id: analysis._id.toString() });
 });

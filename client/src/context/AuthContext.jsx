@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [aiMode, setAiMode] = useState('demo');
+  const [aiConfigured, setAiConfigured] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchHealthMode = useCallback(async () => {
@@ -13,6 +14,7 @@ export function AuthProvider({ children }) {
       const health = await apiRequest('/health');
       if (health?.aiMode) {
         setAiMode(health.aiMode);
+        setAiConfigured(health.aiMode === 'gemini');
       }
     } catch {
       // Keep default demo indicator until backend is reachable.
@@ -35,6 +37,7 @@ export function AuthProvider({ children }) {
         if (!active) return;
         setUser(data.user);
         setAiMode(data.aiMode || 'demo');
+        setAiConfigured(Boolean(data.aiConfigured));
       } catch {
         setStoredToken(null);
         if (active) setUser(null);
@@ -58,6 +61,7 @@ export function AuthProvider({ children }) {
     setStoredToken(data.token);
     setUser(data.user);
     setAiMode(data.aiMode || 'demo');
+    setAiConfigured(data.aiMode === 'gemini');
     return data.user;
   }, []);
 
@@ -69,6 +73,18 @@ export function AuthProvider({ children }) {
     setStoredToken(data.token);
     setUser(data.user);
     setAiMode(data.aiMode || 'demo');
+    setAiConfigured(data.aiMode === 'gemini');
+    return data.user;
+  }, []);
+
+  const updateProfileName = useCallback(async (name) => {
+    const data = await apiRequest('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+    setUser(data.user);
+    setAiMode(data.aiMode || 'demo');
+    setAiConfigured(Boolean(data.aiConfigured));
     return data.user;
   }, []);
 
@@ -82,10 +98,12 @@ export function AuthProvider({ children }) {
       value={{
         user,
         aiMode,
+        aiConfigured,
         isAuthenticated: Boolean(user),
         isLoading,
         register,
         login,
+        updateProfileName,
         logout,
       }}
     >

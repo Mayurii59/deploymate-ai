@@ -8,6 +8,7 @@ import {
   Server,
   Sparkles,
   Terminal,
+  Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -200,15 +201,21 @@ export function AnalysisResultPage() {
             {analysis.isDemo && <Badge tone="accent">Sample MERN</Badge>}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-            <a
-              href={analysis.repoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-accent hover:text-accent-hover"
-            >
-              {analysis.repoUrl}
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
+            {analysis.isDemo ? (
+              <span className="rounded-md border border-accent/35 bg-accent-muted px-2 py-0.5 font-medium text-accent">
+                Built-in sample MERN fixture (not from GitHub)
+              </span>
+            ) : (
+              <a
+                href={analysis.repoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-accent hover:text-accent-hover"
+              >
+                {analysis.repoUrl}
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            )}
             <span className="inline-flex items-center gap-1">
               <GitBranch className="h-3 w-3" aria-hidden="true" />
               {analysis.defaultBranch || 'main'}
@@ -217,14 +224,20 @@ export function AnalysisResultPage() {
           </div>
         </div>
 
-        {isRunning && (
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isRunning && (
             <Badge tone="accent">
               <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
               Live updating
             </Badge>
-          </div>
-        )}
+          )}
+          <Link to={`/troubleshoot?analysisId=${analysis._id}`}>
+            <Button variant="secondary" size="sm">
+              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+              Troubleshoot Log
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Failure Alert */}

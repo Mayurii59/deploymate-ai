@@ -72,5 +72,22 @@ export const getMe = asyncHandler(async (req, res) => {
   res.json({
     user: req.user.toSafeObject(),
     aiMode: env.aiMode,
+    aiConfigured: Boolean(env.geminiApiKey),
+  });
+});
+
+export const updateProfile = asyncHandler(async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (name.length < 2 || name.length > 80) {
+    throw new AppError('Display name must be between 2 and 80 characters.', 400);
+  }
+
+  req.user.name = name;
+  await req.user.save();
+
+  res.json({
+    user: req.user.toSafeObject(),
+    aiMode: env.aiMode,
+    aiConfigured: Boolean(env.geminiApiKey),
   });
 });

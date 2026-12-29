@@ -1,6 +1,6 @@
-import { CheckCircle2, FileCode2, FolderGit2, FolderPlus, Wrench } from 'lucide-react';
+import { CheckCircle2, FileCode2, FolderGit2, FolderPlus, PlayCircle, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { RecentAnalysesTable } from '../components/dashboard/RecentAnalysesTable';
 import { StatCard } from '../components/dashboard/StatCard';
 import { Button } from '../components/ui/Button';
@@ -8,18 +8,41 @@ import { Card } from '../components/ui/Card';
 import { DemoModeBanner } from '../components/ui/DemoModeBanner';
 import { Skeleton } from '../components/ui/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { apiRequest } from '../services/api';
 
 export function DashboardPage() {
   const { user, aiMode } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
   const [stats, setStats] = useState({
     totalAnalyses: 0,
     successfulAnalyses: 0,
     filesGenerated: 0,
+    demoCount: 0,
   });
   const [recentAnalyses, setRecentAnalyses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isStartingDemo, setIsStartingDemo] = useState(false);
   const [error, setError] = useState('');
+
+  const handleTryDemo = async () => {
+    setIsStartingDemo(true);
+    try {
+      const data = await apiRequest('/analyses/demo', { method: 'POST' });
+      showToast(
+        data.reused
+          ? 'Opened your existing built-in MERN demo analysis.'
+          : 'Created built-in MERN demo analysis ready for review.',
+        'info'
+      );
+      navigate(`/analyses/${data.analysis._id}`);
+    } catch (err) {
+      showToast(err.message || 'Could not launch demo analysis.', 'error');
+    } finally {
+      setIsStartingDemo(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -89,13 +112,13 @@ export function DashboardPage() {
             label="Successful Analyses"
             value={stats.successfulAnalyses}
             icon={CheckCircle2}
-            helper="Ready for approval or approved"
+            helper="Ready/approved (excludes demo)"
           />
           <StatCard
             label="Files Generated"
             value={stats.filesGenerated}
             icon={FileCode2}
-            helper="Docker, Compose, env & CI/CD"
+            helper="Docker, Compose, env & CI/CD (excludes demo)"
           />
         </div>
       )}
@@ -115,6 +138,10 @@ export function DashboardPage() {
               New Analysis
             </Button>
           </Link>
+          <Button variant="secondary" onClick={handleTryDemo} isLoading={isStartingDemo}>
+            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            Try Demo Analysis
+          </Button>
           <Link to="/troubleshoot">
             <Button variant="secondary">
               <Wrench className="h-4 w-4" aria-hidden="true" />
