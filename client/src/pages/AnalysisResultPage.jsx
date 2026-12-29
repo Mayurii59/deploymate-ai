@@ -6,23 +6,35 @@ import {
   KeyRound,
   RefreshCw,
   Server,
+  Sparkles,
   Terminal,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AgentTimeline } from '../components/analysis/AgentTimeline';
+import { ApprovalBar } from '../components/analysis/ApprovalBar';
+import { ExplanationPanel } from '../components/analysis/ExplanationPanel';
+import { FileViewer } from '../components/analysis/FileViewer';
+import { ValidationReport } from '../components/analysis/ValidationReport';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Skeleton } from '../components/ui/Skeleton';
-import { apiRequest } from '../services/api';
+import { useToast } from '../context/ToastContext';
+import { apiRequest, downloadProtectedFile } from '../services/api';
 import { shouldPollAnalysis } from '../utils/analysisPolling';
 import { formatDateTime, getStackLabel, getStatusMeta } from '../utils/formatters';
 
 export function AnalysisResultPage() {
   const { id } = useParams();
+  const { showToast } = useToast();
   const [analysis, setAnalysis] = useState(null);
+  const [activeTab, setActiveTab] = useState('files');
   const [isLoading, setIsLoading] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState('');
 
   const fetchAnalysis = useCallback(async () => {
@@ -41,7 +53,7 @@ export function AnalysisResultPage() {
     fetchAnalysis();
   }, [fetchAnalysis]);
 
-  // Poll every 800ms while the planner-executor workflow is actively running.
+  // Poll every 800ms while queued/running; stop at analyzed, waiting_for_approval, approved, or failed.
   useEffect(() => {
     if (!analysis || !shouldPollAnalysis(analysis.status)) {
       return undefined;
@@ -53,6 +65,72 @@ export function AnalysisResultPage() {
 
     return () => clearInterval(timer);
   }, [analysis, fetchAnalysis]);
+
+  const handleGenerateFiles = async () => {
+    setIsGenerating(true);
+    try {
+      const data = await apiRequest(`/analyses/${id}/generate`, {
+        method: 'POST',
+      });
+      setAnalysis(data.analysis);
+      showToast(
+        data.started ? 'Generating deployment files...' : 'Deployment files are already ready or in progress.',
+        'info'
+      );
+    } catch (err) {
+      showToast(err.message || 'Could not start file generation.', 'error');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSaveFile = async (path, content) => {
+    setIsSaving(true);
+    try {
+      const data = await apiRequest(`/analyses/${id}/files`, {
+        method: 'PATCH',
+        body: JSON.stringify({ files: [{ path, content }] }),
+      });
+      setAnalysis(data.analysis);
+      showToast(`Saved ${path} and re-ran validation.`, 'success');
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Failed to save changes.', 'error');
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    setIsApproving(true);
+    try {
+      const data = await apiRequest(`/analyses/${id}/approve`, {
+        method: 'POST',
+      });
+      setAnalysis(data.analysis);
+      showToast('Files approved! ZIP download is now unlocked.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not approve files.', 'error');
+    } finally {
+      setIsApproving(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    setIsDownloading(true);
+    try {
+      const filename = await downloadProtectedFile(
+        `/analyses/${id}/download`,
+        `${analysis?.repoName || 'deploymate'}-deploymate.zip`
+      );
+      showToast(`Downloaded ${filename}.`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not download ZIP archive.', 'error');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -97,6 +175,10 @@ export function AnalysisResultPage() {
 
   const statusMeta = getStatusMeta(analysis.status);
   const isRunning = shouldPollAnalysis(analysis.status);
+  const hasGeneratedFiles = Array.isArray(analysis.generatedFiles) && analysis.generatedFiles.length > 0;
+  const canReviewOrApprove = ['waiting_for_approval', 'approved'].includes(analysis.status);
+  const failCount = analysis.validationReport?.summary?.fail || 0;
+  const warnCount = analysis.validationReport?.summary?.warning || 0;
 
   return (
     <div className="space-y-6">
@@ -166,6 +248,23 @@ export function AnalysisResultPage() {
         </div>
       )}
 
+      {/* Resume action for Phase 2 "analyzed" records */}
+      {analysis.status === 'analyzed' && (
+        <Card className="flex flex-col gap-3 border-accent/40 bg-accent-muted/35 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-white">Repository analysis complete — files not generated yet</p>
+            <p className="mt-0.5 text-xs text-slate-300">
+              Resume this analysis to generate Dockerfile, .dockerignore, Compose (when needed),
+              .env.example, and GitHub Actions CI/CD workflow with validation and explanations.
+            </p>
+          </div>
+          <Button onClick={handleGenerateFiles} isLoading={isGenerating} className="shrink-0">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            Generate Deployment Files
+          </Button>
+        </Card>
+      )}
+
       {/* Detected Stack Summary */}
       {analysis.detectedStack && analysis.detectedStack !== 'unsupported' && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -189,8 +288,11 @@ export function AnalysisResultPage() {
               <Terminal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               Build Command
             </p>
-            <p className="mt-2 truncate font-mono text-xs text-slate-200" title={analysis.buildCommand}>
-              {analysis.buildCommand || '—'}
+            <p
+              className="mt-2 truncate font-mono text-xs text-slate-200"
+              title={analysis.buildCommand || 'None (no build script in repo)'}
+            >
+              {analysis.buildCommand || 'None'}
             </p>
           </Card>
           <Card>
@@ -205,7 +307,7 @@ export function AnalysisResultPage() {
         </div>
       )}
 
-      {/* Main Layout: Live Agent Timeline + Env Names */}
+      {/* Timeline + Env Names */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <h2 className="mb-4 text-base font-semibold text-white">Agent Progress Timeline</h2>
@@ -236,20 +338,91 @@ export function AnalysisResultPage() {
               <p className="text-xs text-slate-500">None detected yet.</p>
             )}
           </Card>
-
-          {analysis.status === 'analyzed' && (
-            <Card className="border-accent/35 bg-accent-muted/30">
-              <h3 className="text-sm font-semibold text-white">Ready for Phase 3</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Repository analysis succeeded. In Phase 3, the next agents will automatically
-                generate your Dockerfile, .dockerignore, docker-compose.yml, .env.example, and
-                CI/CD workflow, validate them, explain each file, and unlock ZIP export after
-                approval.
-              </p>
-            </Card>
-          )}
         </div>
       </div>
+
+      {/* Approval Bar + Tabs for Generated Files / Validation / Explanation */}
+      {hasGeneratedFiles && (
+        <section className="space-y-5">
+          {canReviewOrApprove && (
+            <ApprovalBar
+              status={analysis.status}
+              approvedAt={analysis.approvedAt}
+              validationSummary={analysis.validationReport?.summary}
+              onApprove={handleApprove}
+              onDownload={handleDownload}
+              isApproving={isApproving}
+              isDownloading={isDownloading}
+            />
+          )}
+
+          <div
+            className="flex flex-wrap gap-2 border-b border-border pb-3"
+            role="tablist"
+            aria-label="Analysis output sections"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'files'}
+              onClick={() => setActiveTab('files')}
+              className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                activeTab === 'files'
+                  ? 'bg-accent-muted text-accent border border-accent/30'
+                  : 'border border-transparent text-slate-300 hover:bg-elevated hover:text-white'
+              }`}
+            >
+              Generated Files ({analysis.generatedFiles.length})
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'validation'}
+              onClick={() => setActiveTab('validation')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                activeTab === 'validation'
+                  ? 'bg-accent-muted text-accent border border-accent/30'
+                  : 'border border-transparent text-slate-300 hover:bg-elevated hover:text-white'
+              }`}
+            >
+              <span>Validation Report</span>
+              {failCount > 0 && <Badge tone="danger">{failCount} fail</Badge>}
+              {failCount === 0 && warnCount > 0 && <Badge tone="warning">{warnCount} warn</Badge>}
+              {failCount === 0 && warnCount === 0 && analysis.validationReport?.items?.length > 0 && (
+                <Badge tone="success">All pass</Badge>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'explanation'}
+              onClick={() => setActiveTab('explanation')}
+              className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                activeTab === 'explanation'
+                  ? 'bg-accent-muted text-accent border border-accent/30'
+                  : 'border border-transparent text-slate-300 hover:bg-elevated hover:text-white'
+              }`}
+            >
+              Explanation
+            </button>
+          </div>
+
+          {activeTab === 'files' && (
+            <FileViewer
+              files={analysis.generatedFiles}
+              onSaveFile={handleSaveFile}
+              isSaving={isSaving}
+              canEdit={canReviewOrApprove}
+            />
+          )}
+
+          {activeTab === 'validation' && <ValidationReport report={analysis.validationReport} />}
+
+          {activeTab === 'explanation' && <ExplanationPanel explanation={analysis.explanation} />}
+        </section>
+      )}
     </div>
   );
 }

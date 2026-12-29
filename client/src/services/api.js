@@ -62,3 +62,35 @@ export async function apiRequest(path, options = {}) {
 export function getApiBaseUrl() {
   return API_BASE;
 }
+
+export async function downloadProtectedFile(path, fallbackFilename = 'deploymate-files.zip') {
+  const token = getStoredToken();
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiError('Unable to reach the server. Please verify the API is running.', 0);
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(data?.error || `Download failed with status ${response.status}.`, response.status);
+  }
+
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match ? match[1] : fallbackFilename;
+  const blob = await response.blob();
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+  return filename;
+}

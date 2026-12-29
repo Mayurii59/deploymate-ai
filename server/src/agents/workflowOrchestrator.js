@@ -1,4 +1,7 @@
+import { env } from '../config/env.js';
 import { Analysis } from '../models/Analysis.js';
+import { runDevOpsGenerationAgent } from './devopsGenerationAgent.js';
+import { runExplanationAgent } from './explanationAgent.js';
 import {
   markRemainingStepsSkipped,
   markStepCompleted,
@@ -6,13 +9,122 @@ import {
   markStepRunning,
 } from './plannerAgent.js';
 import { runRepositoryAnalysisAgent } from './repositoryAnalysisAgent.js';
+import { runValidationAgent } from './validationAgent.js';
 
 /**
- * Orchestrates the planner-executor agent pipeline and persists each step state
- * to MongoDB so the frontend timeline updates smoothly via polling.
- *
- * Phase 2 runs RepositoryAnalysisAgent; Phase 3 plugs in DevOpsGenerationAgent,
- * ValidationAgent, and ExplanationAgent right after it.
+ * Shared downstream pipeline: DevOps Generation -> Validation -> Explanation -> Waiting for Approval.
+ * Used both by fresh analyses and when resuming an existing Phase 2 "analyzed" record.
+ */
+async function runGenerationPipeline(analysis, startingSteps) {
+  let steps = startingSteps;
+  let activeStepKey = 'devops_generation';
+
+  try {
+    // Step 2: DevOps Generation (deterministic templates)
+    steps = markStepRunning(
+      steps,
+      'devops_generation',
+      'Generating Dockerfile, .dockerignore, .env.example, CI/CD workflow, and Compose where needed...'
+    );
+    analysis.agentSteps = steps;
+    await analysis.save();
+
+    const genResult = await runDevOpsGenerationAgent({
+      repoName: analysis.repoName,
+      detectedStack: analysis.detectedStack,
+      buildCommand: analysis.buildCommand,
+      startCommand: analysis.startCommand,
+      port: analysis.port,
+      envVariableNames: analysis.envVariableNames,
+      stackDetails: analysis.stackDetails || {},
+    });
+
+    if (genResult.status === 'failed') {
+      steps = markStepFailed(steps, 'devops_generation', genResult.error);
+      steps = markRemainingStepsSkipped(steps, 'Skipped because DevOps Generation failed.');
+      analysis.agentSteps = steps;
+      analysis.status = 'failed';
+      analysis.errorMessage = genResult.error;
+      await analysis.save();
+      return;
+    }
+
+    steps = markStepCompleted(steps, 'devops_generation', genResult.message);
+    analysis.generatedFiles = genResult.data.files;
+    analysis.agentSteps = steps;
+    await analysis.save();
+
+    // Step 3: Deterministic Validation (+ optional Gemini summary polish)
+    activeStepKey = 'validation';
+    steps = markStepRunning(
+      steps,
+      'validation',
+      'Running deterministic checks for ports, commands, .env safety, secrets, and YAML validity...'
+    );
+    analysis.agentSteps = steps;
+    await analysis.save();
+
+    const valResult = await runValidationAgent({
+      generatedFiles: analysis.generatedFiles,
+      detectedStack: analysis.detectedStack,
+      port: analysis.port,
+      stackDetails: analysis.stackDetails || {},
+    });
+
+    steps = markStepCompleted(steps, 'validation', valResult.message);
+    analysis.validationReport = valResult.data.validationReport;
+    analysis.agentSteps = steps;
+    await analysis.save();
+
+    // Step 4: Explanation (+ Gemini enrichment with automatic template fallback)
+    activeStepKey = 'explanation';
+    steps = markStepRunning(
+      steps,
+      'explanation',
+      'Preparing plain-English summaries and next steps...'
+    );
+    analysis.agentSteps = steps;
+    await analysis.save();
+
+    const expResult = await runExplanationAgent({
+      repoOwner: analysis.repoOwner,
+      repoName: analysis.repoName,
+      detectedStack: analysis.detectedStack,
+      port: analysis.port,
+      startCommand: analysis.startCommand,
+      generatedFiles: analysis.generatedFiles,
+      validationReport: analysis.validationReport,
+    });
+
+    steps = markStepCompleted(steps, 'explanation', expResult.message);
+    analysis.explanation = expResult.data.explanation;
+    analysis.aiMode = env.geminiApiKey && expResult.data.aiMode === 'gemini' ? 'gemini' : 'demo';
+
+    // Step 5: Pause at human approval gate before ZIP export
+    steps = markStepRunning(
+      steps,
+      'waiting_for_approval',
+      'Review or edit the generated files, check the validation report, then click Approve to unlock ZIP download.'
+    );
+    analysis.agentSteps = steps;
+    analysis.status = 'waiting_for_approval';
+    analysis.errorMessage = '';
+    analysis.approvedAt = null;
+    await analysis.save();
+  } catch (err) {
+    console.error('[orchestrator] Generation pipeline failure:', err);
+    const failedMessage = 'Unexpected error while generating deployment files.';
+    steps = markStepFailed(steps, activeStepKey, failedMessage);
+    steps = markRemainingStepsSkipped(steps, 'Skipped because an earlier step failed.');
+    analysis.agentSteps = steps;
+    analysis.status = 'failed';
+    analysis.errorMessage = failedMessage;
+    await analysis.save();
+  }
+}
+
+/**
+ * Full end-to-end Phase 3 workflow for a brand-new analysis.
  */
 export async function executeAnalysisWorkflow(analysisId) {
   const analysis = await Analysis.findById(analysisId);
@@ -62,10 +174,10 @@ export async function executeAnalysisWorkflow(analysisId) {
     analysis.envVariableNames = envVariableNames;
     analysis.stackDetails = stackDetails;
     analysis.agentSteps = steps;
-    // Phase 3 will continue from here into DevOps generation, validation & explanation.
-    analysis.status = 'analyzed';
     analysis.errorMessage = '';
     await analysis.save();
+
+    await runGenerationPipeline(analysis, steps);
   } catch (err) {
     console.error('[orchestrator] Unexpected failure:', err);
     const failedMessage = 'Unexpected error while running the analysis workflow.';
@@ -78,10 +190,39 @@ export async function executeAnalysisWorkflow(analysisId) {
   }
 }
 
+/**
+ * Resumes an existing Phase 2 "analyzed" record directly into DevOps Generation ->
+ * Validation -> Explanation -> Waiting for Approval without re-fetching GitHub.
+ */
+export async function executeResumeGenerationWorkflow(analysisId) {
+  const analysis = await Analysis.findById(analysisId);
+  if (!analysis) return;
+
+  // Idempotency guard: if already finished or failed, leave it untouched.
+  if (['waiting_for_approval', 'approved', 'failed'].includes(analysis.status)) {
+    return;
+  }
+
+  const steps = analysis.agentSteps.map((s) => (s.toObject ? s.toObject() : { ...s }));
+  analysis.status = 'running';
+  analysis.errorMessage = '';
+  await analysis.save();
+
+  await runGenerationPipeline(analysis, steps);
+}
+
 export function startAnalysisWorkflowInBackground(analysisId) {
   setImmediate(() => {
     executeAnalysisWorkflow(analysisId).catch((err) => {
       console.error('[orchestrator] Background run error:', err);
+    });
+  });
+}
+
+export function startResumeGenerationInBackground(analysisId) {
+  setImmediate(() => {
+    executeResumeGenerationWorkflow(analysisId).catch((err) => {
+      console.error('[orchestrator] Background resume error:', err);
     });
   });
 }

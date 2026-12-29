@@ -141,6 +141,16 @@ function findFirstDir(files, candidates) {
   return null;
 }
 
+function extractScriptFlags(pkg) {
+  const scripts = pkg?.scripts || {};
+  return {
+    build: Boolean(typeof scripts.build === 'string' && scripts.build.trim()),
+    lint: Boolean(typeof scripts.lint === 'string' && scripts.lint.trim()),
+    test: Boolean(typeof scripts.test === 'string' && scripts.test.trim() && !/no test specified/i.test(scripts.test)),
+    start: Boolean(typeof scripts.start === 'string' && scripts.start.trim()),
+  };
+}
+
 function isNodeLibraryPackage(pkg, codeText = '') {
   if (!pkg || typeof pkg !== 'object') return false;
   const scripts = pkg.scripts || {};
@@ -196,6 +206,8 @@ export function parseRepository({ filePaths = [], files = {} }) {
         serverStartCmd: detectNodeStartCommand(serverPkg, serverDir),
         usesMongo,
         nodeVersion: '22',
+        clientScripts: extractScriptFlags(clientPkg),
+        serverScripts: extractScriptFlags(serverPkg),
       },
     };
   }
@@ -216,7 +228,7 @@ export function parseRepository({ filePaths = [], files = {} }) {
       supported: true,
       detectedStack: 'python-fastapi',
       stackLabel: 'Python / FastAPI',
-      buildCommand: 'pip install -r requirements.txt',
+      buildCommand: '',
       startCommand: `uvicorn ${entryModule} --host 0.0.0.0 --port ${port}`,
       port,
       envVariableNames,
@@ -225,6 +237,7 @@ export function parseRepository({ filePaths = [], files = {} }) {
         entryModule,
         manifestFile: pyManifestPath.endsWith('pyproject.toml') ? 'pyproject.toml' : 'requirements.txt',
         pythonVersion: '3.12',
+        hasTests: filePaths.some((p) => /(^|\/)tests?\//.test(p) || /test_.*\.py$/.test(p)),
       },
     };
   }
@@ -248,6 +261,7 @@ export function parseRepository({ filePaths = [], files = {} }) {
         appDir: viteDir || '.',
         outputDir: 'dist',
         nodeVersion: '22',
+        scripts: extractScriptFlags(vitePkg),
       },
     };
   }
@@ -268,7 +282,8 @@ export function parseRepository({ filePaths = [], files = {} }) {
       supported: true,
       detectedStack: 'node-express',
       stackLabel: 'Node.js / Express',
-      buildCommand: hasBuildScript ? 'npm run build' : 'npm ci --omit=dev',
+      // Dependency installation (npm ci --omit=dev) is not a build step; never invent one.
+      buildCommand: hasBuildScript ? 'npm run build' : '',
       startCommand,
       port,
       envVariableNames,
@@ -277,6 +292,7 @@ export function parseRepository({ filePaths = [], files = {} }) {
         hasBuildScript,
         usesMongo,
         nodeVersion: '22',
+        scripts: extractScriptFlags(nodePkg),
       },
     };
   }

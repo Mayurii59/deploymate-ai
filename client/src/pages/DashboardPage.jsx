@@ -89,7 +89,7 @@ export function DashboardPage() {
             label="Successful Analyses"
             value={stats.successfulAnalyses}
             icon={CheckCircle2}
-            helper="Stacks detected cleanly"
+            helper="Ready for approval or approved"
           />
           <StatCard
             label="Files Generated"
