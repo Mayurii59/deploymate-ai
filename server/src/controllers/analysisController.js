@@ -215,6 +215,16 @@ export const approveAnalysis = asyncHandler(async (req, res) => {
     throw new AppError('Analysis is not ready for approval yet.', 400);
   }
 
+  const failCount =
+    analysis.validationReport?.summary?.fail ||
+    (analysis.validationReport?.items || []).filter((item) => item.status === 'fail').length;
+  if (failCount > 0) {
+    throw new AppError(
+      `Cannot approve while ${failCount} validation check(s) are failing. Please fix the failed check(s) and revalidate first.`,
+      400
+    );
+  }
+
   let steps = analysis.agentSteps.map((s) => (s.toObject ? s.toObject() : { ...s }));
   steps = markStepCompleted(
     steps,

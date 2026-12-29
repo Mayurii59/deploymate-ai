@@ -165,6 +165,15 @@ describe('Phase 3 workflow, editing, approval, ZIP download & ownership isolatio
     expect(badEditJson.analysis.validationReport.summary.fail).toBeGreaterThanOrEqual(1);
     expect(badEditJson.analysis.generatedFiles.find((f) => f.path === 'Dockerfile').isEdited).toBe(true);
 
+    // Direct API approval MUST be blocked while any validation check is failing.
+    const blockedApproveRes = await fetch(`${baseUrl}/api/analyses/${analysisA._id}/approve`, {
+      method: 'POST',
+      headers: headersA,
+    });
+    const blockedApproveJson = await blockedApproveRes.json();
+    expect(blockedApproveRes.status).toBe(400);
+    expect(blockedApproveJson.error).toMatch(/validation check\(s\) are failing/i);
+
     // Fix Dockerfile port back to 5006 -> validation passes cleanly.
     const goodEditRes = await fetch(`${baseUrl}/api/analyses/${analysisA._id}/files`, {
       method: 'PATCH',
@@ -183,7 +192,19 @@ describe('Phase 3 workflow, editing, approval, ZIP download & ownership isolatio
     expect(goodEditRes.status).toBe(200);
     expect(goodEditJson.analysis.validationReport.summary.fail).toBe(0);
 
-    // Approve -> status becomes approved.
+    // Warnings-only validation (without fail) must STILL allow approval.
+    const warnEditRes = await fetch(`${baseUrl}/api/analyses/${analysisA._id}/files`, {
+      method: 'PATCH',
+      headers: headersA,
+      body: JSON.stringify({
+        files: [{ path: '.dockerignore', content: 'node_modules/\n.env\n' }],
+      }),
+    });
+    const warnEditJson = await warnEditRes.json();
+    expect(warnEditJson.analysis.validationReport.summary.fail).toBe(0);
+    expect(warnEditJson.analysis.validationReport.summary.warning).toBeGreaterThanOrEqual(1);
+
+    // Approve -> status becomes approved even with warnings.
     const approveRes = await fetch(`${baseUrl}/api/analyses/${analysisA._id}/approve`, {
       method: 'POST',
       headers: headersA,
