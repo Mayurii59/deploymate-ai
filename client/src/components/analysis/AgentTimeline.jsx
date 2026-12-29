@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, Loader2, MinusCircle, XCircle } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 
 const STEP_UI = {
@@ -25,6 +25,12 @@ const STEP_UI = {
     iconClass: 'text-rose-400',
     badgeTone: 'danger',
     label: 'Failed',
+  },
+  skipped: {
+    icon: MinusCircle,
+    iconClass: 'text-slate-500',
+    badgeTone: 'neutral',
+    label: 'Skipped',
   },
 };
 
@@ -70,6 +76,9 @@ export function AgentTimeline({ steps = [] }) {
               )}
               {step.status === 'pending' && !step.message && (
                 <p className="mt-1 text-xs text-slate-500">Queued in planner workflow.</p>
+              )}
+              {step.status === 'skipped' && !step.message && (
+                <p className="mt-1 text-xs text-slate-500">Skipped because an earlier step failed.</p>
               )}
             </div>
           </li>

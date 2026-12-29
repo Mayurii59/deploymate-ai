@@ -95,4 +95,64 @@ describe('parseRepository', () => {
     expect(result.detectedStack).toBe('unsupported');
     expect(result.error).toMatch(/supports/i);
   });
+
+  it('identifies Node.js library/package repos like expressjs/express shape honestly', () => {
+    const result = parseRepository({
+      filePaths: ['package.json', 'index.js', 'lib/express.js'],
+      files: {
+        'package.json': JSON.stringify({
+          name: 'express',
+          description: 'Fast, unopinionated, minimalist web framework',
+          main: 'index.js',
+          dependencies: {
+            accepts: '^2.0.0',
+            'body-parser': '^2.0.0',
+            'content-type': '^1.0.5',
+          },
+          devDependencies: {
+            eslint: '^9.0.0',
+            mocha: '^10.0.0',
+          },
+          scripts: {
+            lint: 'eslint .',
+            test: 'mocha --require test/support/env',
+          },
+        }),
+        'index.js': "module.exports = require('./lib/express');\n",
+      },
+    });
+
+    expect(result.supported).toBe(false);
+    expect(result.detectedStack).toBe('unsupported');
+    expect(result.stackLabel).toBe('Node.js Library / Package');
+    expect(result.startCommand).toBe('');
+    expect(result.port).toBeNull();
+    expect(result.error).toMatch(/library\/package repository/i);
+    expect(result.error).toMatch(/no start command or server port/i);
+  });
+
+  it('still detects a normal deployable Express app with a start script', () => {
+    const result = parseRepository({
+      filePaths: ['package.json', 'index.js'],
+      files: {
+        'package.json': JSON.stringify({
+          name: 'node-js-getting-started',
+          main: 'index.js',
+          scripts: {
+            start: 'node index.js',
+          },
+          dependencies: {
+            express: '^4.21.0',
+          },
+        }),
+        'index.js':
+          "const express = require('express'); const port = process.env.PORT || 5006; express().listen(port, () => console.log(port));",
+      },
+    });
+
+    expect(result.supported).toBe(true);
+    expect(result.detectedStack).toBe('node-express');
+    expect(result.startCommand).toBe('npm start');
+    expect(result.port).toBe(5006);
+  });
 });

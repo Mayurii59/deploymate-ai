@@ -12,7 +12,7 @@ const agentStepSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'running', 'completed', 'failed'],
+      enum: ['pending', 'running', 'completed', 'failed', 'skipped'],
       default: 'pending',
     },
     message: {

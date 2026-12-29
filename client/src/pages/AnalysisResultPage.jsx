@@ -14,7 +14,6 @@ import { AgentTimeline } from '../components/analysis/AgentTimeline';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { DemoModeBanner } from '../components/ui/DemoModeBanner';
 import { Skeleton } from '../components/ui/Skeleton';
 import { apiRequest } from '../services/api';
 import { shouldPollAnalysis } from '../utils/analysisPolling';
@@ -136,28 +135,34 @@ export function AnalysisResultPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <DemoModeBanner aiMode={analysis.aiMode} compact />
-          {isRunning && (
+        {isRunning && (
+          <div className="flex items-center gap-2.5">
             <Badge tone="accent">
               <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
               Live updating
             </Badge>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Failure Alert */}
       {analysis.status === 'failed' && analysis.errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-100"
+          className="flex flex-col gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-100 sm:flex-row sm:items-center sm:justify-between"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
-          <div>
-            <p className="font-semibold text-white">Workflow stopped at a failed step</p>
-            <p className="mt-1 text-rose-200">{analysis.errorMessage}</p>
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+            <div>
+              <p className="font-semibold text-white">Workflow stopped at a failed step</p>
+              <p className="mt-1 text-rose-200">{analysis.errorMessage}</p>
+            </div>
           </div>
+          <Link to="/analyses/new" className="shrink-0">
+            <Button variant="secondary" size="sm">
+              Try another repository
+            </Button>
+          </Link>
         </div>
       )}
 

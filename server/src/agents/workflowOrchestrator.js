@@ -1,5 +1,6 @@
 import { Analysis } from '../models/Analysis.js';
 import {
+  markRemainingStepsSkipped,
   markStepCompleted,
   markStepFailed,
   markStepRunning,
@@ -36,6 +37,7 @@ export async function executeAnalysisWorkflow(analysisId) {
 
     if (repoResult.status === 'failed') {
       steps = markStepFailed(steps, 'repo_analysis', repoResult.error);
+      steps = markRemainingStepsSkipped(steps, 'Skipped because Repository Analysis failed.');
       analysis.agentSteps = steps;
       analysis.status = 'failed';
       analysis.errorMessage = repoResult.error;
@@ -67,7 +69,9 @@ export async function executeAnalysisWorkflow(analysisId) {
   } catch (err) {
     console.error('[orchestrator] Unexpected failure:', err);
     const failedMessage = 'Unexpected error while running the analysis workflow.';
-    analysis.agentSteps = markStepFailed(steps, 'repo_analysis', failedMessage);
+    steps = markStepFailed(steps, 'repo_analysis', failedMessage);
+    steps = markRemainingStepsSkipped(steps, 'Skipped because Repository Analysis failed.');
+    analysis.agentSteps = steps;
     analysis.status = 'failed';
     analysis.errorMessage = failedMessage;
     await analysis.save();

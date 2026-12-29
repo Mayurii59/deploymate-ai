@@ -72,3 +72,24 @@ export function markStepFailed(steps, stepKey, errorMessage) {
       : step
   );
 }
+
+/**
+ * Marks any remaining pending steps as skipped after an earlier step fails
+ * so the timeline never looks stuck or "queued" on a stopped workflow.
+ */
+export function markRemainingStepsSkipped(
+  steps,
+  reason = 'Skipped because an earlier step failed.'
+) {
+  return steps.map((step) =>
+    step.status === 'pending'
+      ? {
+          ...step,
+          status: 'skipped',
+          message: reason,
+          error: '',
+          completedAt: new Date(),
+        }
+      : step
+  );
+}

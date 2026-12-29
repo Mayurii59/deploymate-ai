@@ -141,6 +141,18 @@ function findFirstDir(files, candidates) {
   return null;
 }
 
+function isNodeLibraryPackage(pkg, codeText = '') {
+  if (!pkg || typeof pkg !== 'object') return false;
+  const scripts = pkg.scripts || {};
+  const hasDeployableScript = Boolean(
+    (typeof scripts.start === 'string' && scripts.start.trim()) ||
+      (typeof scripts.dev === 'string' && scripts.dev.trim())
+  );
+  const hasServerListener = /\bcreateServer\s*\(|\.listen\s*\(/.test(codeText);
+  const looksLikePackage = Boolean(pkg.name || pkg.main || pkg.exports || pkg.module || pkg.types);
+  return looksLikePackage && !hasDeployableScript && !hasServerListener;
+}
+
 /**
  * Pure deterministic parser that detects the repository stack and runtime settings.
  * Easy to unit test with fixture objects instead of live GitHub API calls.
@@ -266,6 +278,22 @@ export function parseRepository({ filePaths = [], files = {} }) {
         usesMongo,
         nodeVersion: '22',
       },
+    };
+  }
+
+  // 5. Distinguish Node.js library/package repos from generic unsupported stacks.
+  if (rootPkg && isNodeLibraryPackage(rootPkg, combinedServerCode)) {
+    return {
+      supported: false,
+      detectedStack: 'unsupported',
+      stackLabel: 'Node.js Library / Package',
+      buildCommand: '',
+      startCommand: '',
+      port: null,
+      envVariableNames: [],
+      stackDetails: null,
+      error:
+        'This looks like a Node.js library/package repository, not a deployable application. No start command or server port was found. Please submit an application repository.',
     };
   }
 
