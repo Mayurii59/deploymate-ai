@@ -2,9 +2,39 @@
 
 **Paste your GitHub repo. DeployMate AI prepares it for deployment, explains errors, and helps you ship safely.**
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-0ea5e9?style=flat-square)](https://deploymate-ai.vercel.app)
+[![Backend Health](https://img.shields.io/badge/API_Health-Render-10b981?style=flat-square)](https://deploymate-ai-api.onrender.com/api/health)
+[![CI Status](https://img.shields.io/badge/CI-4%2F4_Passing-10b981?style=flat-square)](https://github.com/Mayurii59/deploymate-ai/actions/runs/52708724337)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-Mayurii59%2Fdeploymate--ai-1f2937?style=flat-square&logo=github)](https://github.com/Mayurii59/deploymate-ai)
+
+- **Live Demo:** https://deploymate-ai.vercel.app
+- **GitHub Repository:** https://github.com/Mayurii59/deploymate-ai
+- **Backend Health:** https://deploymate-ai-api.onrender.com/api/health
+
 An agentic DevOps assistant built for students, freshers, freelancers, and small teams who can build an app but get stuck writing Dockerfiles, configuring CI/CD pipelines, managing environment variables, or reading failed deployment logs.
 
-> **Status Note:** Local full-stack development, Docker Compose verification, and the first GitHub Actions CI run (`52707225855`) are complete and passing. Live cloud deployment, live Google Gemini verification (requires a user-supplied `GEMINI_API_KEY`), screenshots, and demo media remain pending for **Phase 6C**.
+> **Production Mode Note:** The live app currently runs honestly in **demo/template mode** (`aiMode: "demo"` — deterministic templates, YAML/secret checks, and 12 evidence-based troubleshooting rules). Optional Google Gemini enrichment (`GEMINI_API_KEY`) is implemented with automatic fallback, and **live Gemini calls remain unverified** because no API key is configured in production. The backend runs on Render's free tier, so the first request after inactivity may experience a brief cold start (~30–60s).
+
+---
+
+## Screenshots
+
+*(Captured from the app using disposable demo data — no real accounts, credentials, or personal information.)*
+
+### Landing Page
+![DeployMate AI landing page showing tagline, workflow preview card, and demo mode badge](docs/screenshots/landing-page.png)
+
+### Dashboard & Built-In Demo Analysis
+![DeployMate AI dashboard showing honest metrics that exclude demo runs and the sample MERN analysis](docs/screenshots/dashboard-demo-analysis.png)
+
+### Generated Files, Agent Timeline & Human Approval Gate
+![Analysis result page showing Waiting for Approval timeline, locked ZIP button before approval, and 6 generated DevOps files](docs/screenshots/generated-files-approval.png)
+
+### Deterministic Validation Report
+![Validation report showing 9 passed checks, 0 warnings, and 0 failures with plain-English explanations](docs/screenshots/validation-report.png)
+
+### Troubleshooting Agent (With Secret Redaction)
+![Troubleshooting diagnosis showing MongoDB authentication classification, redacted secret notice, evidence lines, fix steps, and verification command](docs/screenshots/troubleshooting-diagnosis.png)
 
 ---
 
@@ -44,7 +74,7 @@ flowchart LR
   E --> H[Human Approval Gate<br/>Edit & revalidate / Blocked on fail]
   H -->|Approved| Z[ZIP Export<br/>Preserves .github/workflows/ci-cd.yml]
 
-  L[Pasted error log] --> T[TroubleshootingAgent<br/>Redact secrets → Truncate → 12 rules + optional Gemini]
+  L[Pasted error log] --> T[TroubleshootingAgent<br/>Redact secrets -> Truncate -> 12 rules + optional Gemini]
 ```
 
 ### Generative AI vs Agentic AI vs DevOps in DeployMate AI
@@ -54,6 +84,18 @@ flowchart LR
 | **Generative AI** | Optional Google Gemini REST provider (`aiProvider.js`) that enriches plain-English explanations and adds a secondary troubleshooting tip when `GEMINI_API_KEY` is configured — always falling back cleanly to deterministic templates. |
 | **Agentic AI** | Modular planner-executor agents (`PlannerAgent`, `RepositoryAnalysisAgent`, `DevOpsGenerationAgent`, `ValidationAgent`, `ExplanationAgent`, `TroubleshootingAgent`) returning structured JSON, updating persisted workflow state, using tools (GitHub API, parser, YAML validator, redactor), and pausing at a human approval gate. Structured to be wrapped in LangGraph later. |
 | **DevOps** | Automated generation of Dockerfiles, `.dockerignore`, Docker Compose, and GitHub Actions CI/CD pipelines — plus DeployMate AI's own pinned multi-stage Dockerfiles, unprivileged Nginx reverse proxy, Compose health checks, and CI workflow (`.github/workflows/ci.yml`). |
+
+---
+
+## Production Architecture
+
+| Layer | Provider / Tool | Details |
+| :--- | :--- | :--- |
+| **Frontend** | Vercel (Production) | React + Vite + Tailwind CSS SPA served from `client/` with `client/vercel.json` rewrite for client-side routes |
+| **Backend API** | Render Web Service (`deploymate-ai-api`) | Node.js + Express (`server/`), health check `/api/health`, `trust proxy` enabled for rate limiters, free-tier cold start possible after idle |
+| **Database** | MongoDB Atlas (M0 Free) | Cluster `DeployMateCluster`, database `deploymate_ai` via Mongoose |
+| **CI** | GitHub Actions (`.github/workflows/ci.yml`) | Runs on push & PR: `server-ci`, `client-ci`, `docker-verify`, and `secret-scan` |
+| **AI Mode** | Demo / Template Engine | `aiMode: "demo"` in production (optional `GEMINI_API_KEY` supported server-side; live Gemini not yet verified) |
 
 ---
 
@@ -71,20 +113,25 @@ flowchart LR
 - No automatic production cloud deployment or automatic pull-request creation
 - No billing, payments, or admin panel
 - No password-change endpoint yet (planned as future work)
+- Live Google Gemini API calls remain unverified without a configured `GEMINI_API_KEY`
 
 ---
 
-## Architecture Overview
+## Repository Structure
 
 ```text
 DeployMate AI/
 ├── .github/workflows/ci.yml       # Server/client lint, tests, build, Docker/Compose & secret scan
+├── docs/
+│   ├── portfolio.md               # Resume bullets, LinkedIn blurb, HR mention & 60s pitch
+│   └── screenshots/               # Real desktop screenshots captured with disposable demo data
 ├── .dockerignore                  # Root Docker build exclusions
 ├── .env.example                   # Compose env-variable names & safe placeholders
 ├── docker-compose.yml             # mongo (7.0) + server (node:22-alpine) + client (nginx-unprivileged)
 ├── client/                        # React + Vite + Tailwind CSS + Vitest
 │   ├── Dockerfile                 # Multi-stage build -> unprivileged nginx on :8080
 │   ├── nginx.conf                 # SPA fallback, /api/ proxy, caching, security headers
+│   ├── vercel.json                # SPA rewrite for Vercel React Router refreshes
 │   └── src/
 └── server/                        # Node.js + Express + MongoDB/Mongoose + Vitest
     ├── Dockerfile                 # Production deps only, non-root node user, /api/health check
@@ -153,45 +200,36 @@ docker compose down
 
 | Variable | Location | Required | Purpose |
 | :--- | :--- | :--- | :--- |
-| `PORT` | `server/.env` | No | Backend port (defaults to `5000`; use `5001` on macOS if AirPlay uses `5000`) |
+| `PORT` | `server/.env` | No | Backend port (defaults to `5000`; Render injects automatically) |
 | `NODE_ENV` | `server/.env` | No | `development` or `production` |
-| `MONGODB_URI` | `server/.env` | Yes | MongoDB connection string (local or Atlas URI) |
-| `JWT_SECRET` | `server/.env` | Yes (prod) | Long random string used to sign JWT tokens |
+| `MONGODB_URI` | `server/.env` / Render | Yes | MongoDB connection string (local or Atlas URI; enforced in production) |
+| `JWT_SECRET` | `server/.env` / Render | Yes (prod) | Long random string used to sign JWT tokens |
 | `JWT_EXPIRES_IN` | `server/.env` | No | Token lifetime (default `7d`) |
-| `CLIENT_URL` | `server/.env` | Yes | Exact allowed frontend origin for CORS |
-| `GEMINI_API_KEY` | `server/.env` | No | Optional Gemini API key; leave blank for demo/template mode |
+| `CLIENT_URL` | `server/.env` / Render | Yes | Exact allowed frontend origin for CORS (trailing slashes trimmed) |
+| `GEMINI_API_KEY` | `server/.env` / Render | No | Optional Gemini API key; leave blank for demo/template mode |
 | `GEMINI_MODEL` | `server/.env` | No | Gemini model name (default `gemini-2.5-flash`) |
-| `GITHUB_TOKEN` | `server/.env` | No | Optional GitHub token to raise public API rate limits |
-| `VITE_API_URL` | `client/.env` / build arg | No | API base URL (`/api` for Docker/proxy; full backend URL for Vercel/Render) |
+| `GITHUB_TOKEN` | `server/.env` / Render | No | Optional GitHub token to raise public API rate limits |
+| `VITE_API_URL` | `client/.env` / Vercel | No | API base URL (`/api` for Docker/proxy; `https://<api>/api` for Vercel) |
 
 > **Never commit `.env` or paste real keys/passwords in chat or code.**
 
 ---
 
-## Demo Mode Explanation
+## Testing & Verification Evidence
 
-When `GEMINI_API_KEY` is blank (or if Gemini times out, fails, or returns invalid JSON):
-- The app runs completely on **deterministic templates, YAML/secret validation rules, and 12 evidence-based troubleshooting patterns**.
-- The UI displays a single **`Demo mode: template engine`** badge in the top bar (and Settings honestly reports `Demo / template mode` without exposing or asking for any key).
-- When `GEMINI_API_KEY` is set on the server and restarted, Gemini only enhances explanation wording and adds a secondary troubleshooting tip — generated Docker/CI files remain deterministic so they stay accurate.
-
----
-
-## Testing & Verification Commands
+Latest verified pre-deploy run on commit `74b9e2f` (GitHub Actions [Run #52708724337](https://github.com/Mayurii59/deploymate-ai/actions/runs/52708724337) — `4/4` jobs green):
+- **Server Lint (`eslint src tests`):** `0` errors, `0` warnings
+- **Client Lint (`eslint src`):** `0` errors, `0` warnings
+- **Server Tests (`vitest run`):** `14` test files, **`70/70` passed**
+- **Client Tests (`vitest run`):** `3` test files, **`6/6` passed**
+- **Frontend Build (`vite build`):** succeeded
 
 ```bash
-# Lint
 npm --prefix server run lint
 npm --prefix client run lint
-
-# Unit & Integration Tests (Vitest)
 npm --prefix server test
 npm --prefix client test
-
-# Production Frontend Build
 npm --prefix client run build
-
-# Docker Compose Config Validation
 docker compose config
 ```
 
@@ -202,18 +240,9 @@ docker compose config
 - **Environment-variable names only:** Secret values from repositories are never read or stored; `.env` files are skipped by `githubService.js` and ignored by Git and Docker.
 - **Automatic log redaction:** `logRedactor.js` strips API keys, bearer/GitHub tokens, DB URIs with credentials, private key blocks, password assignments, JWTs, and long token-like values **before** storage, analysis, or response.
 - **Human-in-the-loop safety gate:** ZIP export returns `403` before approval, and approval returns `400` while any validation check is failing. Editing after approval automatically locks ZIP export again.
-- **Strict ownership isolation:** Every analysis and troubleshooting route verifies JWT authentication and `userId` ownership.
+- **Strict ownership isolation:** Every analysis and troubleshooting route verifies JWT authentication and `userId` ownership. Disallowed CORS origins return HTTP `403`.
 - **No API keys in browser:** `GEMINI_API_KEY` and `GITHUB_TOKEN` exist strictly server-side; `/api/auth/me` returns only boolean `aiConfigured`.
 - **Rate limits & payload caps:** Auth, analysis, and troubleshooting routes are rate-limited; JSON payloads are capped (`100kb` default, `150kb` on `/api/troubleshoot`).
-
----
-
-## Screenshots & Live Links
-
-- **Screenshots:** *Placeholder — to be captured and added in Phase 6C.*
-- **Live Demo:** *Coming in Phase 6C (Vercel frontend, Render backend, MongoDB Atlas).*
-- **GitHub Repository:** https://github.com/Mayurii59/deploymate-ai
-- **CI Status:** First GitHub Actions run passed (`4/4` jobs green) — [Run #52707225855](https://github.com/Mayurii59/deploymate-ai/actions/runs/52707225855)
 
 ---
 
@@ -230,4 +259,4 @@ docker compose config
 
 ## How I Would Explain This Project in an Interview
 
-> "I built **DeployMate AI** to solve a problem every student developer faces: finishing a project and getting stuck at Docker, CI/CD, and deployment errors. Instead of a generic chat box, I designed a modular **planner-executor agent pipeline** in Node.js: a Planner tracks step statuses in MongoDB, a Repository Analysis agent inspects public GitHub manifests and rejects library packages honestly, a DevOps Generation agent produces deterministic stack-accurate templates without inventing npm scripts, a Validation agent checks ports, YAML syntax, and secret leakage, and an Explanation agent simplifies everything into plain English — pausing at a human approval gate before ZIP export. I also built an evidence-based Troubleshooting agent that redacts credentials before storing logs, runs everything locally with non-root Docker images and unprivileged Nginx via Docker Compose, and guards every rule with Vitest unit and integration tests."
+See [docs/portfolio.md](docs/portfolio.md) for resume bullets, LinkedIn description, and a full 60-second interview pitch.
