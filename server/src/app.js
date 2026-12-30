@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js';
 import analysisRoutes from './routes/analysisRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 import troubleshootRoutes from './routes/troubleshootRoutes.js';
+import { AppError } from './utils/asyncHandler.js';
 
 export function createApp() {
   const app = express();
@@ -16,17 +17,21 @@ export function createApp() {
 
   const allowedOrigins = env.clientUrl
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   app.use(
     cors({
       origin(origin, callback) {
         // Allow server-to-server / curl requests without an Origin header.
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (!origin) {
           return callback(null, true);
         }
-        return callback(new Error('Origin not allowed by CORS'));
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes(normalizedOrigin)) {
+          return callback(null, true);
+        }
+        return callback(new AppError('Origin not allowed by CORS.', 403));
       },
       credentials: true,
     })
