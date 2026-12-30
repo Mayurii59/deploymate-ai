@@ -4,7 +4,7 @@
 
 An agentic DevOps assistant built for students, freshers, freelancers, and small teams who can build an app but get stuck writing Dockerfiles, configuring CI/CD pipelines, managing environment variables, or reading failed deployment logs.
 
-> **Status Note:** Local full-stack development and Docker Compose verification are complete. Live cloud deployment, live Google Gemini verification (requires a user-supplied `GEMINI_API_KEY`), screenshots, and the first real GitHub Actions run will be recorded in **Phase 6 / after the first approved push**.
+> **Status Note:** Local full-stack development, Docker Compose verification, and the first GitHub Actions CI run (`52707225855`) are complete and passing. Live cloud deployment, live Google Gemini verification (requires a user-supplied `GEMINI_API_KEY`), screenshots, and demo media remain pending for **Phase 6C**.
 
 ---
 
@@ -210,9 +210,10 @@ docker compose config
 
 ## Screenshots & Live Links
 
-- **Screenshots:** *Placeholder — to be captured and added in Phase 6.*
-- **Live Demo:** *Coming in Phase 6 (Vercel frontend, Render backend, MongoDB Atlas).*
-- **GitHub Repository:** *Link will be added after the first approved push.*
+- **Screenshots:** *Placeholder — to be captured and added in Phase 6C.*
+- **Live Demo:** *Coming in Phase 6C (Vercel frontend, Render backend, MongoDB Atlas).*
+- **GitHub Repository:** https://github.com/Mayurii59/deploymate-ai
+- **CI Status:** First GitHub Actions run passed (`4/4` jobs green) — [Run #52707225855](https://github.com/Mayurii59/deploymate-ai/actions/runs/52707225855)
 
 ---
 
