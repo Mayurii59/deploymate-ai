@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeErrorLog } from '../src/services/logAnalyzer.js';
+import { redactSecrets } from '../src/utils/logRedactor.js';
 import { MAX_LOG_LENGTH, truncateLog } from '../src/utils/truncate.js';
 
 const CATEGORY_CASES = [
@@ -27,6 +28,30 @@ describe('logAnalyzer and truncateLog', () => {
     expect(result.evidenceLines.length).toBeGreaterThan(0);
     expect(result.suggestedFix).toBeTruthy();
     expect(result.verificationStep).toBeTruthy();
+  });
+
+  it('classifies MongoServerError authentication failed after redacting DB_PASSWORD', () => {
+    const fakePassword = 'mytestsecretvalue';
+    const raw = `Error: MongoServerError: Authentication failed.\nDB_PASSWORD=${fakePassword}`;
+    const { redactedText, redactionCount } = redactSecrets(raw);
+
+    expect(redactionCount).toBe(1);
+    expect(redactedText).not.toContain(fakePassword);
+
+    const result = analyzeErrorLog(redactedText);
+    expect(result.matched).toBe(true);
+    expect(result.category).toBe('mongodb_connection_failure');
+    expect(result.confidence).toBe('high');
+    expect(result.evidenceLines.join('\n')).not.toContain(fakePassword);
+    expect(result.evidenceLines[0]).toMatch(/Authentication failed/i);
+    expect(result.suggestedFix).toMatch(/permissions/i);
+    expect(result.suggestedFix).toMatch(/IP Access List/i);
+  });
+
+  it('classifies MongoDB error code 18 as mongodb_connection_failure', () => {
+    const result = analyzeErrorLog('MongoServerError: command find requires authentication (code: 18)');
+    expect(result.matched).toBe(true);
+    expect(result.category).toBe('mongodb_connection_failure');
   });
 
   it('returns an honest unknown fallback without inventing a root cause', () => {

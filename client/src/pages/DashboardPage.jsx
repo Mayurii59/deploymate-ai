@@ -5,14 +5,13 @@ import { RecentAnalysesTable } from '../components/dashboard/RecentAnalysesTable
 import { StatCard } from '../components/dashboard/StatCard';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { DemoModeBanner } from '../components/ui/DemoModeBanner';
 import { Skeleton } from '../components/ui/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiRequest } from '../services/api';
 
 export function DashboardPage() {
-  const { user, aiMode } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [stats, setStats] = useState({
@@ -69,16 +68,13 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Welcome back, {user?.name || 'Developer'}
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Track repository analyses and launch new DevOps workflows.
-          </p>
-        </div>
-        <DemoModeBanner aiMode={aiMode} compact />
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-white">
+          Welcome back, {user?.name || 'Developer'}
+        </h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Track repository analyses and launch new DevOps workflows.
+        </p>
       </div>
 
       {error && (

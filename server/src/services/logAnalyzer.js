@@ -73,14 +73,15 @@ const ERROR_RULES = [
   {
     category: 'mongodb_connection_failure',
     title: 'MongoDB Connection or Authentication Failure',
-    match: /MongoServerSelectionError|MongoNetworkError|ECONNREFUSED.*27017|bad auth|authentication failed.*mongo|MongooseServerSelectionError/i,
+    match:
+      /MongoServerSelectionError|MongooseServerSelectionError|MongoNetworkError|ECONNREFUSED.*27017|bad auth|(?:MongoServerError|MongoError)[^\n]*(?:authentication failed|bad auth|unauthorized|not authorized|\bcode["']?\s*[:=]\s*18\b)|authentication failed[^\n]*mongo|mongo[^\n]*authentication failed/i,
     confidence: 'high',
     rootCause: 'The backend could not connect to or authenticate with MongoDB.',
     explanation:
-      'Either MongoDB is not running locally, MONGODB_URI is missing/incorrect, Atlas IP access list is blocking your server, or database credentials were rejected. Any credentials in your log have been redacted.',
+      'Either MongoDB is not running locally, the URI username/password in your server environment is incorrect, the database user lacks permissions, or MongoDB Atlas IP Access List is blocking your host. Any credentials in your log have been redacted.',
     suggestedFix:
-      '1. For local dev, confirm MongoDB is running (e.g. mongod).\n2. For MongoDB Atlas, verify Network Access allows your IP/hosting provider.\n3. Double-check MONGODB_URI in your local .env or hosting dashboard (never commit real credentials).',
-    correctedSnippet: '# Check local MongoDB port\nnc -z -w 1 127.0.0.1 27017\n\n# In server/.env (replace privately)\nMONGODB_URI=<your-connection-uri>',
+      '1. Verify the MongoDB URI username and password in your server-side environment variables (do not paste a real URI or password into chat or code).\n2. Check database user permissions in MongoDB / Atlas (ensure readWrite access on the target database).\n3. For MongoDB Atlas, confirm Network Access / IP Access List allows your machine or hosting provider.\n4. For local dev, confirm MongoDB is running (e.g. mongod).',
+    correctedSnippet: '# Check local MongoDB port\nnc -z -w 1 127.0.0.1 27017\n\n# In server/.env (update privately, never commit)\nMONGODB_URI=<your-connection-uri>',
     verificationStep: 'Restart the backend and verify it logs "Connected to MongoDB".',
   },
   {
