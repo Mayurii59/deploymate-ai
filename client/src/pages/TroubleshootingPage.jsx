@@ -174,7 +174,7 @@ export function TroubleshootingPage() {
               <ShieldAlert className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <span>Diagnosis only — commands are never executed. Secrets auto-redacted.</span>
             </div>
-            <span className="font-mono text-xs text-slate-500">{logText.length} chars</span>
+            <span className="font-mono text-xs text-slate-400">{logText.length} chars</span>
           </div>
 
           {analyses.length > 0 && (

@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Build outputs & coverage
+dist/
+client/dist/
+build/
+coverage/
+
+# Local environment & secrets (never copy into Docker images)
+.env
+.env.*
+!.env.example
+client/.env
+client/.env.*
+!client/.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Version control & CI
+.git/
+.github/
+
+# Tests, logs, ZIP downloads & OS/editor files
+tests/
+client/tests/
+server/tests/
+logs/
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

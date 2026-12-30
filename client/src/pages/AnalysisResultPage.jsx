@@ -193,8 +193,8 @@ export function AnalysisResultPage() {
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to Dashboard
           </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-mono text-2xl font-bold tracking-tight text-white">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <h1 className="break-all font-mono text-xl font-bold tracking-tight text-white sm:text-2xl">
               {analysis.repoOwner}/{analysis.repoName}
             </h1>
             <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
@@ -210,10 +210,10 @@ export function AnalysisResultPage() {
                 href={analysis.repoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-accent hover:text-accent-hover"
+                className="inline-flex min-w-0 items-center gap-1 break-all text-accent hover:text-accent-hover"
               >
                 {analysis.repoUrl}
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
             )}
             <span className="inline-flex items-center gap-1">

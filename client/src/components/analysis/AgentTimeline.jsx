@@ -75,10 +75,10 @@ export function AgentTimeline({ steps = [] }) {
                 </p>
               )}
               {step.status === 'pending' && !step.message && (
-                <p className="mt-1 text-xs text-slate-500">Queued in planner workflow.</p>
+                <p className="mt-1 text-xs text-slate-400">Queued in planner workflow.</p>
               )}
               {step.status === 'skipped' && !step.message && (
-                <p className="mt-1 text-xs text-slate-500">Skipped because an earlier step failed.</p>
+                <p className="mt-1 text-xs text-slate-400">Skipped because an earlier step failed.</p>
               )}
             </div>
           </li>
